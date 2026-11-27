@@ -312,11 +312,12 @@ ShellRoot {
             onTriggered: sharedHub.ipcPoll()
         }
 
-        // wallpaper the glass refracts (Noctalia settings.toml -> awww/swww/hyprpaper)
+        // Read live awww images per output. Other wallpaper managers provide fallbacks.
         Process {
             id: wpProc
             command: ["sh", "-c",
                 ""
+                + "printf 'awww\\t%s\\n' \"$(awww query -j 2>/dev/null | tr -d '\\n')\"\n"
                 + "out=\"\"\n"
                 + "st=\"${XDG_STATE_HOME:-$HOME/.local/state}/noctalia\"; ns=\"${NOCTALIA_STATE_HOME:-/nonexistent}\"\n"
                 + "for f in \"$ns/settings.toml\" \"$st/settings.toml\" \"$HOME/.config/noctalia/settings.toml\" \"$HOME/.config/noctalia/config.toml\"; do\n"
@@ -343,13 +344,29 @@ ShellRoot {
             ]
             stdout: StdioCollector {
                 onStreamFinished: {
-                    var m = {}, lines = text.split("\n");
+                    var m = {}, awww = {}, lines = text.split("\n");
                     for (var i = 0; i < lines.length; i++) {
                         var k = lines[i].indexOf("\t");
                         if (k <= 0) continue;
                         var key = lines[i].substring(0, k).trim(), val = lines[i].substring(k + 1).trim();
-                        if (val !== "" && m[key] === undefined) m[key] = val;
+                        if (key === "awww") {
+                            if (val === "") continue;
+                            try {
+                                var outputs = JSON.parse(val)[""] || [];
+                                for (var output of outputs) {
+                                    if (!output.name || !output.displaying) continue;
+                                    var image = output.displaying.image;
+                                    if (typeof image === "string" && image !== "")
+                                        awww["wallpaper.monitors." + output.name] = image;
+                                }
+                            } catch (error) {
+                                console.warn("Could not read awww wallpaper state:", error);
+                            }
+                        } else if (val !== "" && m[key] === undefined) {
+                            m[key] = val;
+                        }
                     }
+                    for (var monitor in awww) m[monitor] = awww[monitor];
                     if (JSON.stringify(m) !== JSON.stringify(sharedHub.wallpaperMap)) sharedHub.wallpaperMap = m;
                 }
             }

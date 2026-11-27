@@ -4807,7 +4807,7 @@ Scope {
             + "for q in qsb qsb6 qsb-qt6 /usr/lib/qt6/bin/qsb /usr/lib64/qt6/bin/qsb /usr/lib/qt/bin/qsb; do "
             + "  if command -v \"$q\" >/dev/null 2>&1; then \"$q\" --qt6 -o \"$2\" \"$1\" && exit 0; fi; "
             + "done; "
-            + "[ -f \"$1.qsb\" ] && cp \"$1.qsb\" \"$2\" && exit 0; "
+            + "[ -f \"$1.qsb\" ] && install -m 0644 \"$1.qsb\" \"$2\" && exit 0; "
             + "exit 1",
             "sh", root.glassShaderSrc, root.glassShaderOut]
         stderr: StdioCollector { onStreamFinished: if (text.trim() !== "") console.log("[macdock-glass] qsb:", text.trim()) }
@@ -4829,7 +4829,7 @@ Scope {
             + "for q in qsb qsb6 qsb-qt6 /usr/lib/qt6/bin/qsb /usr/lib64/qt6/bin/qsb /usr/lib/qt/bin/qsb; do "
             + "  if command -v \"$q\" >/dev/null 2>&1; then \"$q\" --qt6 -o \"$2\" \"$1\" && exit 0; fi; "
             + "done; "
-            + "[ -f \"$1.qsb\" ] && cp \"$1.qsb\" \"$2\" && exit 0; "
+            + "[ -f \"$1.qsb\" ] && install -m 0644 \"$1.qsb\" \"$2\" && exit 0; "
             + "exit 1",
             "sh", root.dockGlassSrc, root.dockGlassOut]
         stderr: StdioCollector { onStreamFinished: if (text.trim() !== "") console.log("[macdock-glass] dockglass qsb:", text.trim()) }
@@ -5447,18 +5447,12 @@ Scope {
                         width: win.modelData.width
                         height: win.modelData.height
 
-                        // placeholder until a wallpaper loads: deliberately colourful so a missing wallpaper is obvious
                         Rectangle {
                             anchors.fill: parent
-                            gradient: Gradient {
-                                orientation: Gradient.Horizontal
-                                GradientStop { position: 0.0; color: "#2f6bff" }
-                                GradientStop { position: 0.5; color: "#b44cff" }
-                                GradientStop { position: 1.0; color: "#ff8a3d" }
-                            }
+                            color: "#141417"
                         }
                         // the wallpaper that is SHOWN only switches once the new one has finished loading, so a wallpaper change never
-                        // flashes the placeholder gradient (or a black hole) through the glass
+                        // flashes the placeholder through the glass
                         Image {
                             id: wpShown
                             anchors.fill: parent
@@ -5475,6 +5469,7 @@ Scope {
                             onStatusChanged: {
                                 console.log("[macdock-glass] wallpaper image status:", status, "(1 = ready, 2 = loading, 3 = error)", source);
                                 if (status === Image.Ready) wpShown.source = source;
+                                else if (status === Image.Null || status === Image.Error) wpShown.source = "";
                             }
                             source: root.fileUrl(root.wallpaperFor(win.modelData.name))
                             fillMode: Image.PreserveAspectCrop
