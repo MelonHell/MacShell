@@ -5133,15 +5133,22 @@ Scope {
                 Component.onCompleted: { var m = root.trashProbes; m[win.modelData.name] = ui; root.trashProbes = m; }
                 Component.onDestruction: { var m = root.trashProbes; delete m[win.modelData.name]; root.trashProbes = m; }
 
-                // pointer x, followed EXACTLY (no animation). This used to ease over 55 ms, restarted on every pointer event: moving
-                // the mouse quickly left the magnification a few frames behind the pointer, worse with many icons
+                // Follow the pointer once per frame. Ease only after dismissing a menu.
                 property real mx: 0
                 // raw pointer x as the events arrive; ui.mx (which every cell's scale is bound to) takes it once per FRAME. A 1000 Hz mouse
                 // used to re-evaluate every cell's bindings + the Row layout hundreds of times a second, more with more pinned apps.
                 property real rawMx: 0
+                property real menuGlideRemaining: 0
                 FrameAnimation {
-                    running: hh.hovered && !ui.dragging
-                    onTriggered: if (ui.mx !== ui.rawMx && (!ui.menuOpen || hh.point.position.y > ui.activeTop)) ui.mx = ui.rawMx
+                    running: hh.hovered && !ui.dragging && !ui.menuOpen
+                    onTriggered: {
+                        if (ui.menuGlideRemaining > 0) {
+                            ui.menuGlideRemaining -= frameTime;
+                            ui.mx += (ui.rawMx - ui.mx) * (1 - Math.exp(-frameTime / 0.05));
+                        } else if (ui.mx !== ui.rawMx) {
+                            ui.mx = ui.rawMx;
+                        }
+                    }
                 }
                 property bool revealed: false
                 property var menuItem: null
@@ -5204,6 +5211,8 @@ Scope {
                     updateMenuTail();
                 }
                 readonly property bool menuOpen: menuItem !== null
+                property bool menuMagnified: false
+                onMenuOpenChanged: menuGlideRemaining = menuOpen ? 0 : 0.25
                 readonly property bool wantsHide: root.hideMode === "always"
                     || (root.hideMode === "smart" && root.busyMonitors[win.modelData.name] === true)
                 property bool dragging: false
@@ -5405,8 +5414,8 @@ Scope {
                 readonly property real refLeft: (width - root.totalW0) / 2
                 readonly property real activeTop: height - root.margin - root.bgHeight
                                                   - root.iconSize * (root.effMag - 1) - 12
-                readonly property bool active: dragging || (hh.hovered && !tucked && (hh.point.position.y > activeTop || (menuOpen && hh.point.position.y > menu.y)))
-                property real strength: active ? 1 : 0
+                readonly property bool active: dragging || (hh.hovered && !tucked && hh.point.position.y > activeTop)
+                property real strength: (menuOpen ? menuMagnified : active) ? 1 : 0
                 Behavior on strength { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
 
                 HoverHandler {
@@ -5414,7 +5423,10 @@ Scope {
                     onPointChanged: {
                         if (!hovered || ui.dragging) return;
                         ui.rawMx = point.position.x;
-                        if (ui.strength < 0.02) ui.mx = ui.rawMx;     // coming in from outside: start under the pointer
+                        if (!ui.menuOpen && ui.strength < 0.02) {
+                            ui.menuGlideRemaining = 0;
+                            ui.mx = ui.rawMx;
+                        }
                     }
                     onHoveredChanged: {
                         if (hovered) { hideTimer.stop(); ui.revealed = true; }
@@ -6237,6 +6249,7 @@ Scope {
                                     onClicked: mouse => {
                                         if (ui.justDragged) return;
                                         if (mouse.button === Qt.RightButton) {
+                                            ui.menuMagnified = ui.active;
                                             ui.menuCx = cell.mapToItem(ui, cell.width / 2, 0).x;
                                             ui.menuModel = root.menuFor(cell.modelData);
                                             ui.menuCell = cell;
